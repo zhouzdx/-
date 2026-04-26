@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>扫雷</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #111118;
+    --border: #1e3a5f;
+    --accent: #00d4ff;
+    --accent2: #ff4757;
+    --accent3: #2ed573;
+    --cell-bg: #13131a;
+    --cell-hover: #1a1a28;
+    --cell-revealed: #0d0d14;
+    --glow: 0 0 20px rgba(0, 212, 255, 0.3);
+    --text: #c8d6e5;
+    --dim: #4a5568;
+    --cell-size: 32px;
+    --font-size: 0.7rem;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 80% 60% at 20% 20%, rgba(0,212,255,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 80% 80%, rgba(255,71,87,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .container {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 12px 8px 8px;
+    gap: 10px;
+  }
+
+  h1 {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: clamp(1.2rem, 5vw, 2.4rem);
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent), 0 0 60px rgba(0,212,255,0.3);
+    flex-shrink: 0;
+  }
+
+  h1 span { color: var(--accent2); text-shadow: 0 0 30px var(--accent2); }
+
+  .top-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .difficulty-bar { display: flex; gap: 6px; }
+
+  .diff-btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(0.65rem, 2.5vw, 0.75rem);
+    letter-spacing: 0.08em;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    padding: 6px 14px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    min-height: 38px;
+  }
+
+  .diff-btn:hover, .diff-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,212,255,0.05);
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    box-shadow: var(--glow), inset 0 1px 0 rgba(0,212,255,0.1);
+  }
+
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+  .stat-label {
+    font-size: clamp(0.5rem, 1.5vw, 0.6rem);
+    letter-spacing: 0.2em;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .stat-value {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.2rem, 4vw, 1.6rem);
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 3ch;
+    text-align: center;
+    line-height: 1;
+  }
+
+  .stat-value.danger { color: var(--accent2); text-shadow: 0 0 10px var(--accent2); }
+  .stat-value.safe { color: var(--accent3); text-shadow: 0 0 10px var(--accent3); }
+
+  .reset-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .reset-btn:hover, .reset-btn:active {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 15px rgba(0,212,255,0.3);
+  }
+
+  /* Flag mode toggle - only shown on touch devices */
+  .flag-toggle {
+    display: none;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    padding: 7px 18px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    min-height: 38px;
+  }
+
+  .flag-toggle.flag-mode {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: rgba(255, 71, 87, 0.08);
+    box-shadow: 0 0 10px rgba(255, 71, 87, 0.2);
+  }
+
+  .board-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .board-wrapper {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    box-shadow: var(--glow), 0 20px 60px rgba(0,0,0,0.5);
+    overflow: auto;
+    max-width: 100%;
+    max-height: 100%;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .board-wrapper::-webkit-scrollbar { display: none; }
+
+  #board { display: grid; gap: 2px; }
+
+  .cell {
+    width: var(--cell-size);
+    height: var(--cell-size);
+    background: var(--cell-bg);
+    border: 1px solid #1a1a2e;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-size: var(--font-size);
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.1s, transform 0.1s;
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .cell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 50%);
+    pointer-events: none;
+  }
+
+  .cell:not(.revealed):not(.flagged):hover { background: var(--cell-hover); border-color: var(--border); }
+  .cell.touch-active:not(.revealed):not(.flagged) { background: var(--cell-hover); transform: scale(0.9); }
+
+  .cell.revealed { background: var(--cell-revealed); border-color: #0f0f1a; cursor: default; animation: reveal 0.15s ease; }
+  .cell.flagged { background: rgba(255,71,87,0.08); border-color: rgba(255,71,87,0.4); }
+  .cell.mine-exploded { background: rgba(255,71,87,0.3); border-color: var(--accent2); animation: explode 0.3s ease; }
+  .cell.mine-revealed { background: rgba(255,71,87,0.08); border-color: rgba(255,71,87,0.2); }
+
+  @keyframes explode {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.3); background: var(--accent2); }
+    100% { transform: scale(1); }
+  }
+  @keyframes reveal {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .n1 { color: #00d4ff; text-shadow: 0 0 8px #00d4ff; }
+  .n2 { color: #2ed573; text-shadow: 0 0 8px #2ed573; }
+  .n3 { color: #ff4757; text-shadow: 0 0 8px #ff4757; }
+  .n4 { color: #a29bfe; text-shadow: 0 0 8px #a29bfe; }
+  .n5 { color: #fd9644; text-shadow: 0 0 8px #fd9644; }
+  .n6 { color: #00cec9; text-shadow: 0 0 8px #00cec9; }
+  .n7 { color: #e84393; text-shadow: 0 0 8px #e84393; }
+  .n8 { color: #dfe6e9; text-shadow: 0 0 8px #dfe6e9; }
+
+  .status-bar {
+    font-size: clamp(0.6rem, 2vw, 0.7rem);
+    letter-spacing: 0.1em;
+    color: var(--dim);
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .status-bar span { color: var(--accent); }
+  .mobile-hint { display: none; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    padding: 20px;
+  }
+  .overlay.show { opacity: 1; pointer-events: all; }
+
+  .overlay-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: clamp(24px, 6vw, 40px) clamp(28px, 8vw, 60px);
+    text-align: center;
+    box-shadow: var(--glow), 0 30px 80px rgba(0,0,0,0.7);
+    transform: scale(0.9);
+    transition: transform 0.3s;
+    max-width: 90vw;
+  }
+  .overlay.show .overlay-box { transform: scale(1); }
+
+  .overlay-icon { font-size: clamp(2rem, 8vw, 3rem); margin-bottom: 12px; }
+
+  .overlay-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.2rem, 5vw, 1.8rem);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    margin-bottom: 8px;
+  }
+  .win .overlay-title { color: var(--accent3); text-shadow: 0 0 20px var(--accent3); }
+  .lose .overlay-title { color: var(--accent2); text-shadow: 0 0 20px var(--accent2); }
+
+  .overlay-sub { color: var(--dim); font-size: clamp(0.75rem, 2.5vw, 0.85rem); letter-spacing: 0.1em; margin-bottom: 24px; }
+
+  .overlay-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(0.7rem, 2.5vw, 0.85rem);
+    letter-spacing: 0.15em;
+    background: none;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 12px 28px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    min-height: 44px;
+  }
+  .overlay-btn:hover, .overlay-btn:active {
+    background: rgba(0,212,255,0.1);
+    box-shadow: 0 0 20px rgba(0,212,255,0.3);
+  }
+
+  /* Touch device overrides */
+  @media (pointer: coarse) {
+    .flag-toggle { display: flex; }
+    .desktop-hint { display: none; }
+    .mobile-hint { display: inline; }
+    .container { gap: 8px; padding: 10px 6px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-box" id="overlay-box">
+    <div class="overlay-icon" id="overlay-icon"></div>
+    <div class="overlay-title" id="overlay-title"></div>
+    <div class="overlay-sub" id="overlay-sub"></div>
+    <button class="overlay-btn" onclick="newGame()">[ 重新开始 ]</button>
+  </div>
+</div>
+
+<div class="container">
+  <h1>扫<span>雷</span></h1>
+
+  <div class="top-controls">
+    <div class="difficulty-bar">
+      <button class="diff-btn active" onclick="setDiff(0)">初级</button>
+      <button class="diff-btn" onclick="setDiff(1)">中级</button>
+      <button class="diff-btn" onclick="setDiff(2)">高级</button>
+    </div>
+
+    <div class="panel">
+      <div class="stat">
+        <div class="stat-label">地雷</div>
+        <div class="stat-value danger" id="mine-count">000</div>
+      </div>
+      <button class="reset-btn" onclick="newGame()">↺</button>
+      <div class="stat">
+        <div class="stat-label">时间</div>
+        <div class="stat-value safe" id="timer">000</div>
+      </div>
+    </div>
+
+    <button class="flag-toggle" id="flag-toggle" onclick="toggleFlagMode()">⚑ 标旗模式</button>
+  </div>
+
+  <div class="board-area">
+    <div class="board-wrapper" id="board-wrapper">
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span class="desktop-hint">左键揭开 · 右键标记 · <span>祝你好运</span></span>
+    <span class="mobile-hint">点击揭开 · 长按或开启标旗模式 · <span>祝你好运</span></span>
+  </div>
+</div>
+
+<script>
+const DIFFS = [
+  { rows: 9,  cols: 9,  mines: 10, label: '初级' },
+  { rows: 16, cols: 16, mines: 40, label: '中级' },
+  { rows: 16, cols: 30, mines: 99, label: '高级' },
+];
+
+let diff = 0, rows, cols, mines;
+let board = [], revealed = [], flagged = [], mineSet = new Set();
+let gameOver = false, firstClick = true, timerInterval, seconds = 0;
+let flagMode = false;
+
+// Touch
+let touchTimer = null, touchMoved = false;
+const LONG_PRESS_MS = 400;
+
+function toggleFlagMode() {
+  flagMode = !flagMode;
+  const btn = document.getElementById('flag-toggle');
+  btn.classList.toggle('flag-mode', flagMode);
+  btn.textContent = flagMode ? '⚑ 标旗中 · 点击切换' : '⚑ 标旗模式';
+}
+
+function setDiff(d) {
+  diff = d;
+  document.querySelectorAll('.diff-btn').forEach((b, i) => b.classList.toggle('active', i === d));
+  newGame();
+}
+
+function computeCellSize() {
+  const area = document.getElementById('board-wrapper').parentElement;
+  const aw = area.clientWidth - 28;
+  const ah = area.clientHeight - 28;
+  const cfg = DIFFS[diff];
+  const bw = Math.floor((aw - (cfg.cols - 1) * 2) / cfg.cols);
+  const bh = Math.floor((ah - (cfg.rows - 1) * 2) / cfg.rows);
+  return Math.max(Math.min(bw, bh, 36), 20);
+}
+
+function newGame() {
+  clearInterval(timerInterval);
+  seconds = 0;
+  document.getElementById('timer').textContent = '000';
+  document.getElementById('overlay').classList.remove('show');
+  if (flagMode) toggleFlagMode();
+
+  const cfg = DIFFS[diff];
+  rows = cfg.rows; cols = cfg.cols; mines = cfg.mines;
+  board = Array.from({length: rows}, () => Array(cols).fill(0));
+  revealed = Array.from({length: rows}, () => Array(cols).fill(false));
+  flagged = Array.from({length: rows}, () => Array(cols).fill(false));
+  mineSet.clear();
+  gameOver = false;
+  firstClick = true;
+  document.getElementById('mine-count').textContent = String(mines).padStart(3, '0');
+  renderBoard();
+}
+
+function placeMines(sr, sc) {
+  while (mineSet.size < mines) {
+    const r = Math.floor(Math.random() * rows);
+    const c = Math.floor(Math.random() * cols);
+    if (Math.abs(r - sr) <= 1 && Math.abs(c - sc) <= 1) continue;
+    mineSet.add(r * cols + c);
+    board[r][c] = -1;
+  }
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (board[r][c] !== -1) board[r][c] = countAdj(r, c);
+}
+
+function countAdj(r, c) {
+  let n = 0;
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -1; dc <= 1; dc++) {
+      const nr = r+dr, nc = c+dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc] === -1) n++;
+    }
+  return n;
+}
+
+function applyCellSize(size) {
+  const fs = size >= 28 ? '0.7rem' : size >= 22 ? '0.6rem' : '0.55rem';
+  document.documentElement.style.setProperty('--cell-size', size + 'px');
+  document.documentElement.style.setProperty('--font-size', fs);
+  document.getElementById('board').style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+}
+
+function renderBoard() {
+  const size = computeCellSize();
+  applyCellSize(size);
+  const bd = document.getElementById('board');
+  bd.innerHTML = '';
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.addEventListener('click', onMouseClick);
+      cell.addEventListener('contextmenu', onRightClick);
+      cell.addEventListener('touchstart', onTouchStart, {passive: true});
+      cell.addEventListener('touchmove', onTouchMove, {passive: true});
+      cell.addEventListener('touchend', onTouchEnd);
+      bd.appendChild(cell);
+    }
+  }
+}
+
+function getCell(r, c) {
+  return document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function updateCell(r, c) {
+  const el = getCell(r, c);
+  if (!el) return;
+  el.className = 'cell';
+  el.textContent = '';
+  if (flagged[r][c]) { el.classList.add('flagged'); el.textContent = '⚑'; return; }
+  if (!revealed[r][c]) return;
+  el.classList.add('revealed');
+  const v = board[r][c];
+  if (v === -1) { el.textContent = '✸'; }
+  else if (v > 0) { el.textContent = v; el.classList.add('n' + v); }
+}
+
+// Mouse
+function onMouseClick() {
+  if (window.matchMedia('(pointer: coarse)').matches) return;
+  doReveal(+this.dataset.r, +this.dataset.c);
+}
+function onRightClick(e) {
+  e.preventDefault();
+  if (window.matchMedia('(pointer: coarse)').matches) return;
+  doFlag(+this.dataset.r, +this.dataset.c);
+}
+
+// Touch
+function onTouchStart(e) {
+  touchMoved = false;
+  const cell = e.currentTarget;
+  cell.classList.add('touch-active');
+  touchTimer = setTimeout(() => {
+    if (!touchMoved) {
+      doFlag(+cell.dataset.r, +cell.dataset.c);
+      if (navigator.vibrate) navigator.vibrate(40);
+      touchTimer = null;
+    }
+  }, LONG_PRESS_MS);
+}
+function onTouchMove() {
+  touchMoved = true;
+  if (touchTimer) { clearTimeout(touchTimer); touchTimer = null; }
+}
+function onTouchEnd(e) {
+  e.preventDefault();
+  const cell = e.currentTarget;
+  cell.classList.remove('touch-active');
+  if (touchTimer) {
+    clearTimeout(touchTimer); touchTimer = null;
+    if (!touchMoved) {
+      if (flagMode) doFlag(+cell.dataset.r, +cell.dataset.c);
+      else doReveal(+cell.dataset.r, +cell.dataset.c);
+    }
+  }
+  touchMoved = false;
+}
+
+// Game logic
+function doReveal(r, c) {
+  if (gameOver || flagged[r][c] || revealed[r][c]) return;
+  if (firstClick) {
+    firstClick = false;
+    placeMines(r, c);
+    timerInterval = setInterval(() => {
+      seconds++;
+      document.getElementById('timer').textContent = String(Math.min(seconds, 999)).padStart(3, '0');
+    }, 1000);
+  }
+  if (board[r][c] === -1) { revealMines(r, c); return; }
+  flood(r, c);
+  checkWin();
+}
+
+function doFlag(r, c) {
+  if (gameOver || revealed[r][c]) return;
+  flagged[r][c] = !flagged[r][c];
+  const rem = mines - flagged.flat().filter(Boolean).length;
+  document.getElementById('mine-count').textContent = String(rem).padStart(3, '0');
+  updateCell(r, c);
+}
+
+function flood(r, c) {
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+  if (revealed[r][c] || flagged[r][c]) return;
+  revealed[r][c] = true;
+  updateCell(r, c);
+  if (board[r][c] === 0)
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) flood(r+dr, c+dc);
+}
+
+function revealMines(hitR, hitC) {
+  clearInterval(timerInterval);
+  gameOver = true;
+  for (const key of mineSet) {
+    const r = Math.floor(key / cols), c = key % cols;
+    const el = getCell(r, c);
+    if (!el || flagged[r][c]) continue;
+    if (r === hitR && c === hitC) { el.classList.add('mine-exploded'); el.textContent = '✸'; }
+    else setTimeout(() => { el.classList.add('mine-revealed', 'revealed'); el.textContent = '✸'; }, Math.random() * 500);
+  }
+  setTimeout(() => showOverlay(false), 800);
+}
+
+function checkWin() {
+  let u = 0;
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (!revealed[r][c]) u++;
+  if (u === mines) { clearInterval(timerInterval); gameOver = true; setTimeout(() => showOverlay(true), 300); }
+}
+
+function showOverlay(win) {
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('overlay-box').className = 'overlay-box ' + (win ? 'win' : 'lose');
+  document.getElementById('overlay-icon').textContent = win ? '◈' : '✸';
+  document.getElementById('overlay-title').textContent = win ? '任务完成' : '触雷身亡';
+  document.getElementById('overlay-sub').textContent = win
+    ? `用时 ${seconds} 秒 · ${DIFFS[diff].label}难度`
+    : '下次注意 · 战场无情';
+}
+
+// Resize: recalculate cell size and redraw
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const size = computeCellSize();
+    applyCellSize(size);
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) updateCell(r, c);
+  }, 80);
+});
+
+newGame();
+</script>
+</body>
+</html>
